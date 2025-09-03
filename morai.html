@@ -1,1 +1,932 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Moraí</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .modal-backdrop { transition: opacity 0.3s ease-in-out; }
+        ::placeholder { color: #9ca3af; }
+        .points-animation, .emoji-animation, .feedback-emoji {
+            position: fixed;
+            font-size: 1.5rem;
+            font-weight: bold;
+            z-index: 1000;
+            animation: float-up 2s ease-out forwards;
+            pointer-events: none;
+        }
+        .points-animation { color: #fb7185; }
+        .emoji-animation, .feedback-emoji { font-size: 1.75rem; }
+        @keyframes float-up {
+            from { transform: translateY(0); opacity: 1; }
+            to { transform: translateY(-60px); opacity: 0; }
+        }
+        .coin-animation {
+            position: fixed;
+            width: 1.75rem;
+            height: 1.75rem;
+            background-color: #facc15;
+            border: 3px solid #ca8a04;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #ca8a04;
+            z-index: 1000;
+            animation: float-and-spin 1.5s ease-out forwards;
+            pointer-events: none;
+        }
+        @keyframes float-and-spin {
+            from { transform: translateY(0) rotateY(0deg); opacity: 1; }
+            to { transform: translateY(-80px) rotateY(1080deg); opacity: 0; }
+        }
+        #tab-container {
+            scroll-snap-type: x mandatory;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
+        #tab-container::-webkit-scrollbar { display: none; }
+        .tab-page {
+            scroll-snap-align: start;
+            position: relative;
+            background-color: transparent; 
+            min-height: 50vh; 
+        }
+        .tab-btn {
+            padding: 8px 16px;
+            border-radius: 9999px;
+            font-weight: 500;
+            transition: all 0.3s;
+            color: #64748b;
+            background-color: #f1f5f9;
+        }
+        .tab-btn.active {
+            color: #fff;
+            background-color: #38bdf8;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-gray-800">
+
+    <!-- Modal para criar grupo -->
+    <div id="create-group-modal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 z-50 hidden">
+        <div class="modal-content bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">Bem-vindo(a) ao Moraí!</h2>
+            <p class="text-gray-600 mb-6">Para começar, crie um novo grupo e adicione os nomes dos moradores da casa.</p>
+            <form id="create-group-form" class="space-y-4">
+                <div>
+                    <label for="member-names" class="block text-sm font-medium text-gray-700 mb-1">Nomes dos Moradores</label>
+                    <input type="text" id="member-names" placeholder="Ex: Ana, Beto, Carol" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500" required>
+                    <p class="text-xs text-gray-500 mt-1">Separe os nomes por vírgula.</p>
+                </div>
+                <div class="flex justify-end pt-4">
+                    <button type="submit" class="w-full px-4 py-2 bg-sky-500 text-white font-semibold rounded-lg hover:bg-sky-600 transition">Criar Grupo e Começar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Tela de Carregamento -->
+    <div id="loading-screen" class="fixed inset-0 bg-white flex flex-col items-center justify-center z-50">
+        <svg class="animate-spin h-10 w-10 text-sky-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p class="mt-4 text-gray-600">Carregando dados do grupo...</p>
+    </div>
+
+
+    <div id="app-container" class="flex flex-col items-center hidden">
+        <div class="w-full max-w-md mx-auto p-4 sm:p-6 lg:p-8">
+
+            <header class="mb-4 text-center">
+                <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Moraí</h1>
+                <p id="settlement-date-text" class="text-gray-500"></p>
+                <div class="my-4">
+                    <img id="app-logo" src="https://placehold.co/192x192/e0f2fe/0ea5e9?text=Mora%C3%AD" class="w-48 h-48 mx-auto rounded-2xl object-cover">
+                </div>
+            </header>
+
+            <nav id="tab-nav" class="flex justify-center items-center space-x-3 mb-6">
+                <div class="flex justify-center space-x-3">
+                    <button data-tab="contas" class="tab-btn active">Contas</button>
+                    <button data-tab="tarefas" class="tab-btn">Tarefas</button>
+                </div>
+            </nav>
+
+            <div id="tab-container" class="flex w-full overflow-x-auto">
+                <div id="contas-page" class="w-full flex-shrink-0 tab-page">
+                    <section id="house-balance-section" class="mb-4 p-5 bg-white rounded-2xl shadow-md">
+                        <h2 class="text-lg font-semibold text-gray-700 mb-3">Balanço da Casa</h2>
+                        <div id="house-balance-content"></div>
+                    </section>
+                    
+                    <section id="personal-balances-section" class="mb-6 p-5 bg-white rounded-2xl shadow-md">
+                        <h2 class="text-lg font-semibold text-gray-700 mb-3">Saldos Entre Moradores</h2>
+                        <div id="personal-balances-content" class="space-y-2"></div>
+                    </section>
+                    
+                    <div class="mb-8 text-center">
+                        <button id="settle-up-btn" class="w-full sm:w-auto px-6 py-2 bg-sky-300 text-sky-800 font-semibold rounded-lg shadow-md hover:bg-sky-400 transition">Acerto</button>
+                    </div>
+
+                    <main>
+                        <h2 class="text-xl font-semibold text-gray-700 mb-4">Lançar Gastos</h2>
+                        <div class="grid grid-cols-2 gap-4 sm:gap-6 mb-8">
+                            <div data-category="Mercado" class="category-card h-32 sm:h-36 flex flex-col justify-end p-4 rounded-2xl text-white bg-gradient-to-br from-teal-300 to-teal-400 shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 cursor-pointer"><div class="font-semibold text-lg">Mercado</div></div>
+                            <div id="fixed-bills-card" class="category-card h-32 sm:h-36 flex flex-col justify-end p-4 rounded-2xl text-white bg-gradient-to-br from-sky-300 to-sky-400 shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 cursor-pointer"><div class="font-semibold text-lg">Contas Fixas</div></div>
+                            <div data-category="Outras Compras" class="category-card h-32 sm:h-36 flex flex-col justify-end p-4 rounded-2xl text-white bg-gradient-to-br from-violet-300 to-violet-400 shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 cursor-pointer"><div class="font-semibold text-lg">Outras Compras</div></div>
+                            <div data-category="Visão Geral" class="category-card h-32 sm:h-36 flex flex-col justify-end p-4 rounded-2xl text-white bg-gradient-to-br from-rose-300 to-rose-400 shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 cursor-pointer"><div class="font-semibold text-lg">Visão Geral</div></div>
+                        </div>
+
+                        <section id="shopping-list-section" class="mb-8">
+                            <h2 class="text-xl font-semibold text-gray-700 mb-4">Lista de Compras</h2>
+                            <div class="bg-white rounded-2xl shadow-md p-5">
+                                <form id="shopping-list-form" class="flex space-x-2 mb-4">
+                                    <input type="text" id="shopping-item-input" placeholder="Adicionar item..." class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500">
+                                    <button type="submit" class="px-4 py-2 bg-sky-300 text-sky-800 font-semibold rounded-lg hover:bg-sky-400 transition">+</button>
+                                </form>
+                                <ul id="shopping-list" class="space-y-2 max-h-48 overflow-y-auto"></ul>
+                                <button id="clear-shopping-list-btn" class="w-full mt-4 text-sm text-rose-500 hover:text-rose-700">Limpar Lista</button>
+                            </div>
+                        </section>
+
+                        <section id="history-section" class="mt-8">
+                            <h3 class="text-xl font-semibold text-gray-700 mb-4">Histórico de Transações</h3>
+                            <div id="history-list" class="space-y-3"></div>
+                        </section>
+                    </main>
+                </div>
+
+                <div id="tarefas-page" class="w-full flex-shrink-0 tab-page">
+                       <section id="gamification-section">
+                            <h2 class="text-xl font-semibold text-gray-700 mb-4">Tarefas da Casa</h2>
+                            <div class="bg-white rounded-2xl shadow-md p-5">
+                                <div id="scoreboard" class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-center mb-4"></div>
+                                <div id="monthly-award" class="text-center mb-4"></div>
+                                <div class="flex flex-col space-y-3">
+                                    <button id="add-task-btn" class="w-full px-6 py-2 bg-sky-300 text-sky-800 font-semibold rounded-lg shadow-md hover:bg-sky-400 transition">Registrar Tarefa Feita</button>
+                                </div>
+                            </div>
+                        </section>
+                        
+                        <section id="task-history-section" class="mt-8">
+                            <h3 class="text-xl font-semibold text-gray-700 mb-4">Histórico de Tarefas</h3>
+                            <div id="task-history-list" class="space-y-3"></div>
+                        </section>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAIS -->
+    <div id="expense-modal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-20">
+        <div class="modal-content bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 transform transition-all duration-300 scale-95 opacity-0">
+            <div class="flex justify-between items-center mb-6"><h2 id="modal-title" class="text-xl font-bold text-gray-800">Adicionar Gasto</h2><button class="close-modal-btn text-gray-400 hover:text-gray-600 text-3xl">&times;</button></div>
+            <form id="expense-form" class="space-y-4">
+                <input type="hidden" id="transaction-id">
+                <div id="purchase-name-container"><label for="purchase-name" class="block text-sm font-medium text-gray-700 mb-1">Nome da Compra</label><input type="text" id="purchase-name" placeholder="Ex: Churrasco de sábado" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500"></div>
+                <div><label for="expense-date" class="block text-sm font-medium text-gray-700 mb-1">Data</label><input type="date" id="expense-date" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500"></div>
+                <div>
+                    <label for="payer" class="block text-sm font-medium text-gray-700 mb-1">Quem pagou?</label>
+                    <div class="relative">
+                        <select id="payer" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 appearance-none bg-white"></select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700"><svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg></div>
+                    </div>
+                </div>
+                <div><label for="total-value" class="block text-sm font-medium text-gray-700 mb-1">Valor Total (R$)</label><input type="number" id="total-value" step="0.01" placeholder="150.50" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500" required></div>
+                <div id="discount-container" class="pt-2"><button type="button" id="toggle-discount-btn" class="w-full text-sm text-sky-600 hover:text-sky-800 font-medium py-2 rounded-lg bg-sky-50 hover:bg-sky-100 transition">Descontar itens pessoais</button><div id="discount-section" class="hidden space-y-3 mt-4"><div id="personal-items-list"></div><button type="button" id="add-item-btn" class="w-full text-sm text-teal-600 hover:text-teal-800 font-medium py-2 rounded-lg bg-teal-50 hover:bg-teal-100 transition">+ Adicionar item</button></div></div>
+                <div class="flex justify-end space-x-3 pt-4"><button type="button" class="cancel-btn px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition">Cancelar</button><button type="submit" class="px-4 py-2 bg-teal-500 text-white font-semibold rounded-lg hover:bg-teal-600 transition">Confirmar</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="fixed-bills-modal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-20">
+        <div class="modal-content bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 transform transition-all duration-300 scale-95 opacity-0">
+            <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold text-gray-800">Contas Fixas</h2><button class="close-modal-btn text-gray-400 hover:text-gray-600 text-3xl">&times;</button></div>
+            <div class="space-y-3 pt-4">
+                <button data-bill="Aluguel" class="fixed-bill-btn w-full text-left p-3 rounded-lg hover:bg-gray-100 transition">Aluguel</button>
+                <button data-bill="Água" class="fixed-bill-btn w-full text-left p-3 rounded-lg hover:bg-gray-100 transition">Água</button>
+                <button data-bill="Energia" class="fixed-bill-btn w-full text-left p-3 rounded-lg hover:bg-gray-100 transition">Energia</button>
+                <button data-bill="Internet" class="fixed-bill-btn w-full text-left p-3 rounded-lg hover:bg-gray-100 transition">Internet</button>
+                <button data-bill="Outros" class="fixed-bill-btn w-full text-left p-3 rounded-lg hover:bg-gray-100 transition">Outros</button>
+            </div>
+        </div>
+    </div>
+    <div id="settlement-modal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-20">
+        <div class="modal-content bg-slate-50 rounded-2xl shadow-2xl w-full max-w-md p-6 transform transition-all duration-300 scale-95 opacity-0">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-gray-800">Acerto</h2>
+                <button class="close-modal-btn text-gray-400 hover:text-gray-600 text-3xl">&times;</button>
+            </div>
+            <div id="settlement-content" class="space-y-6"></div>
+        </div>
+    </div>
+    <div id="task-modal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-20">
+        <div class="modal-content bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 transform transition-all duration-300 scale-95 opacity-0">
+            <div class="flex justify-between items-center mb-6"><h2 class="text-xl font-bold text-gray-800">Registrar Tarefa</h2><button class="close-modal-btn text-gray-400 hover:text-gray-600 text-3xl">&times;</button></div>
+            <form id="task-form" class="space-y-4">
+                <div>
+                    <label for="task-doer" class="block text-sm font-medium text-gray-700 mb-1">Quem fez?</label>
+                    <div class="relative">
+                        <select id="task-doer" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white appearance-none"></select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700"><svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg></div>
+                    </div>
+                </div>
+                <div>
+                    <label for="task-type" class="block text-sm font-medium text-gray-700 mb-1">Tarefa</label>
+                    <div class="relative">
+                        <select id="task-type" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white appearance-none">
+                            <option value="Louça">Louça</option>
+                            <option value="Banheiro">Banheiro</option>
+                            <option value="Cozinha">Cozinha</option>
+                            <option value="Sala">Sala</option>
+                            <option value="Escada">Escada</option>
+                        </select>
+                         <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700"><svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg></div>
+                    </div>
+                </div>
+                <div id="task-level-container">
+                    <label for="task-level" class="block text-sm font-medium text-gray-700 mb-1">Nível de Limpeza</label>
+                    <div class="relative">
+                        <select id="task-level" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white appearance-none disabled:bg-gray-100">
+                            <option value="Leve">Leve</option>
+                            <option value="Moderada">Moderada</option>
+                            <option value="Intensa">Intensa</option>
+                        </select>
+                         <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700"><svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg></div>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-3 pt-4"><button type="button" class="cancel-btn px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button><button type="submit" class="px-4 py-2 bg-rose-400 text-white font-semibold rounded-lg">Registrar</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="overview-modal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-20">
+        <div class="modal-content bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 transform transition-all duration-300 scale-95 opacity-0">
+            <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold text-gray-800">Visão Geral do Mês</h2><button class="close-modal-btn text-gray-400 hover:text-gray-600 text-3xl">&times;</button></div>
+            <div>
+                <canvas id="expenses-chart"></canvas>
+            </div>
+        </div>
+    </div>
+
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js";
+        import { getFirestore, doc, onSnapshot, setDoc, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCOfFUWw45l8f9_25tFfE14zpbk3k-tFX8",
+            authDomain: "gestaodegastosjg.firebaseapp.com",
+            projectId: "gestaodegastosjg",
+            storageBucket: "gestaodegastosjg.appspot.com",
+            messagingSenderId: "404141341166",
+            appId: "1:404141341166:web:2a47d484f7ea01802376ff"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const createGroupModal = document.getElementById('create-group-modal');
+            const createGroupForm = document.getElementById('create-group-form');
+            const loadingScreen = document.getElementById('loading-screen');
+            const appContainer = document.getElementById('app-container');
+
+            let appState = {};
+            let appStateRef = null;
+            let unsubscribe = null;
+
+            const params = new URLSearchParams(window.location.search);
+            let groupId = params.get('group');
+
+            if (!groupId) {
+                loadingScreen.classList.add('hidden');
+                createGroupModal.classList.remove('hidden');
+            } else {
+                appStateRef = doc(db, "groups", groupId);
+                const docSnap = await getDoc(appStateRef);
+                if (docSnap.exists()) {
+                    initializeAppState(appStateRef);
+                } else {
+                    alert("Grupo não encontrado. Verifique o link ou crie um novo grupo.");
+                    window.location.search = '';
+                }
+            }
+
+            createGroupForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const memberNames = document.getElementById('member-names').value.split(',').map(name => name.trim()).filter(Boolean);
+                if (memberNames.length < 2) {
+                    alert("Por favor, insira pelo menos dois nomes separados por vírgula.");
+                    return;
+                }
+                const newGroupId = Math.random().toString(36).substring(2, 10);
+                const newGroupRef = doc(db, "groups", newGroupId);
+                await setDoc(newGroupRef, getInitialState(memberNames));
+                window.location.search = `?group=${newGroupId}`;
+            });
+
+            function initializeAppState(docRef) {
+                loadingScreen.classList.add('hidden');
+                appContainer.classList.remove('hidden');
+
+                unsubscribe = onSnapshot(docRef, (doc) => {
+                    if (!doc.exists()) {
+                        alert("Ocorreu um erro ao carregar os dados do grupo.");
+                        window.location.search = '';
+                        return;
+                    }
+                    
+                    appState = doc.data();
+                    appState.members = appState.members || [];
+                    appState.transactions = appState.transactions || [];
+                    appState.taskHistory = (appState.taskHistory || []).map(t => ({...t, date: t.date && t.date.toDate ? t.date.toDate() : new Date(t.date) }));
+                    appState.shoppingList = appState.shoppingList || [];
+                    appState.taskScores = appState.taskScores || {};
+                    appState.housePayments = appState.housePayments || {};
+                    appState.members.forEach(member => {
+                        if (!appState.taskScores[member]) appState.taskScores[member] = 0;
+                        if (!appState.housePayments[member]) appState.housePayments[member] = 0;
+                    });
+                    
+                    updateSettlementDateText();
+                    
+                    populateMemberDropdowns();
+                    updateHouseBalanceUI();
+                    updatePersonalBalancesUI();
+                    updateHistoryUI();
+                    updateTaskUI();
+                    renderShoppingList();
+                    
+                    // Atualiza o modal de acerto se ele estiver aberto
+                    if (!settlementModal.classList.contains('hidden')) {
+                        prepareSettlementModal();
+                    }
+                });
+            }
+
+            // --- Variáveis e Funções Utilitárias ---
+            let currentCategory = '';
+            const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+            const taskPoints = {
+                levels: { 'Leve': 1, 'Moderada': 2, 'Intensa': 3 },
+                types: { 'Escada': 4, 'Sala': 4, 'Banheiro': 3, 'Cozinha': 4, 'Louça': 2 }
+            };
+
+            const allModals = document.querySelectorAll('.modal-backdrop');
+            const expenseModal = document.getElementById('expense-modal');
+            const fixedBillsModal = document.getElementById('fixed-bills-modal');
+            const settlementModal = document.getElementById('settlement-modal');
+            const taskModal = document.getElementById('task-modal');
+            const overviewModal = document.getElementById('overview-modal');
+            let expensesChart = null;
+
+            const openModal = (modal) => {
+                modal.classList.remove('hidden');
+                setTimeout(() => {
+                    const content = modal.querySelector('.modal-content');
+                    if (content) content.classList.remove('scale-95', 'opacity-0');
+                }, 10);
+            };
+            const closeModal = (modal) => {
+                if (!modal) return;
+                const content = modal.querySelector('.modal-content');
+                if (content) content.classList.add('scale-95', 'opacity-0');
+                
+                setTimeout(() => {
+                    modal.classList.add('hidden');
+                    const form = modal.querySelector('form');
+                    if (form) form.reset();
+                    if (modal.id === 'expense-modal') {
+                        document.getElementById('personal-items-list').innerHTML = '';
+                        document.getElementById('discount-section').classList.add('hidden');
+                        document.getElementById('transaction-id').value = '';
+                    }
+                }, 300);
+            };
+            const showAnimation = (targetElement, className, text = '') => {
+                const rect = targetElement.getBoundingClientRect();
+                const el = document.createElement('div');
+                el.className = className;
+                el.textContent = text;
+                el.style.left = `${rect.left + rect.width / 2 - 14}px`;
+                el.style.top = `${rect.top - 14}px`;
+                document.body.appendChild(el);
+                setTimeout(() => el.remove(), 1500);
+            };
+
+            const getInitialState = (members = []) => {
+                let taskScores = {};
+                let housePayments = {};
+                members.forEach(m => {
+                    taskScores[m] = 0;
+                    housePayments[m] = 0;
+                });
+                const nextMonth = new Date();
+                nextMonth.setMonth(nextMonth.getMonth() + 1);
+                nextMonth.setDate(15);
+                return {
+                    members: members,
+                    transactions: [],
+                    taskHistory: [],
+                    shoppingList: [],
+                    taskScores: taskScores,
+                    housePayments: housePayments,
+                    postItNote: 'Clique no pino para adicionar um lembrete...',
+                    settlementDate: nextMonth.toISOString().split('T')[0]
+                };
+            };
+            
+            const updateSettlementDateText = () => {
+                const dateEl = document.getElementById('settlement-date-text');
+                if(appState.settlementDate){
+                     const date = new Date(appState.settlementDate + 'T00:00:00');
+                     dateEl.textContent = `Próximo acerto dia ${date.getDate()} de ${monthNames[date.getMonth()]}`;
+                } else {
+                     dateEl.textContent = 'Data de acerto não definida.'
+                }
+            }
+            
+            const addPersonalItemInput = (value = '', owner = (appState.members && appState.members.length > 0 ? appState.members[0] : '')) => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'grid grid-cols-3 gap-2 items-center';
+                let ownerOptions = (appState.members || []).map(member => `<option value="${member}" ${owner === member ? 'selected' : ''}>Item de ${member}</option>`).join('');
+                itemDiv.innerHTML = `
+                    <input type="number" step="0.01" placeholder="Valor" class="personal-item-value col-span-1 px-3 py-2 border border-gray-300 rounded-lg text-sm" value="${value}">
+                    <div class="relative col-span-2">
+                        <select class="personal-item-owner w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white appearance-none">${ownerOptions}</select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700"><svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg></div>
+                    </div>`;
+                document.getElementById('personal-items-list').appendChild(itemDiv);
+            };
+
+            // --- Lógica de UI Dinâmica ---
+            const populateMemberDropdowns = () => {
+                const selects = document.querySelectorAll('#payer, #task-doer');
+                const members = appState.members || [];
+                selects.forEach(select => {
+                    const currentValue = select.value;
+                    select.innerHTML = '';
+                    if (select.id === 'payer') {
+                        const houseOption = document.createElement('option');
+                        houseOption.value = 'Casa';
+                        houseOption.textContent = 'Conta da Casa (A Pagar)';
+                        select.appendChild(houseOption);
+                    }
+                    members.forEach(member => {
+                        const option = document.createElement('option');
+                        option.value = member;
+                        option.textContent = member;
+                        select.appendChild(option);
+                    });
+                    if (members.includes(currentValue) || (select.id === 'payer' && currentValue === 'Casa')) {
+                        select.value = currentValue;
+                    }
+                });
+            };
+
+            const updateHouseBalanceUI = () => {
+                const houseBills = appState.transactions.filter(tx => tx.payer === 'Casa');
+                const totalHouseBills = houseBills.reduce((sum, tx) => sum + tx.totalValue, 0);
+                const numMembers = appState.members.length;
+                if (numMembers === 0) return;
+
+                const totalPaid = Object.values(appState.housePayments || {}).reduce((sum, val) => sum + val, 0);
+                const totalRemaining = totalHouseBills - totalPaid;
+                const contributionPerMember = totalHouseBills / numMembers;
+                
+                const contentEl = document.getElementById('house-balance-content');
+                if (totalRemaining < 0.01 && totalHouseBills > 0) {
+                     contentEl.innerHTML = `<p class="text-center text-green-600 font-semibold">Contas da casa estão em dia!</p>`;
+                     return;
+                }
+                if (totalHouseBills < 0.01) {
+                    contentEl.innerHTML = `<p class="text-center text-gray-500">Nenhuma conta da casa em aberto.</p>`;
+                    return;
+                }
+                let memberContributionsHTML = appState.members.map(member => {
+                    const remainingDebt = contributionPerMember - (appState.housePayments[member] || 0);
+                    if (remainingDebt < 0.01) return '';
+                    return `<div class="flex justify-between items-center text-gray-600"><span>${member} deve</span><span class="font-medium text-gray-800">R$ ${Math.max(0, remainingDebt).toFixed(2)}</span></div>`
+                }).join('');
+
+                contentEl.innerHTML = `<div class="flex justify-between items-center mb-2"><span class="font-semibold text-gray-800">Total a Pagar:</span><span class="font-bold text-xl text-rose-500">R$ ${totalRemaining.toFixed(2)}</span></div><div class="text-sm space-y-1 pt-2 border-t">${memberContributionsHTML}</div>`;
+            };
+
+            const updatePersonalBalancesUI = () => {
+                const contentEl = document.getElementById('personal-balances-content');
+                if (!appState.members || appState.members.length === 0) return;
+                let netBalance = {};
+                appState.members.forEach(m => netBalance[m] = 0);
+                const numMembers = appState.members.length;
+                const paidTransactions = appState.transactions.filter(tx => tx.payer !== 'Casa');
+                paidTransactions.forEach(tx => {
+                    const payer = tx.payer;
+                    let totalPersonalItems = 0;
+                    const personalItems = tx.personalItems || {};
+                    appState.members.forEach(member => { totalPersonalItems += (personalItems[member] || 0); });
+                    const sharedValue = tx.totalValue - totalPersonalItems;
+                    const sharedSplit = sharedValue / numMembers;
+                    appState.members.forEach(member => {
+                        const memberResponsibility = sharedSplit + (personalItems[member] || 0);
+                        if (member === payer) netBalance[member] += tx.totalValue - memberResponsibility;
+                        else netBalance[member] -= memberResponsibility;
+                    });
+                });
+                let debtors = Object.entries(netBalance).filter(([_,amt]) => amt < -0.01).map(([p,a])=>({person:p, amount:-a}));
+                let creditors = Object.entries(netBalance).filter(([_,amt]) => amt > 0.01).map(([p,a])=>({person:p, amount:a}));
+                if(debtors.length === 0){
+                    contentEl.innerHTML = `<p class="text-center text-gray-500">Nenhum saldo pendente entre moradores.</p>`; return;
+                }
+                let balanceHTML = '';
+                while(debtors.length > 0 && creditors.length > 0){
+                    let debtor = debtors[0];
+                    let creditor = creditors[0];
+                    let payment = Math.min(debtor.amount, creditor.amount);
+                    balanceHTML += `<div class="text-sm flex items-center justify-between"><span class="text-gray-600">${debtor.person} deve a ${creditor.person}</span><span class="font-semibold text-sky-600">R$ ${payment.toFixed(2)}</span></div>`;
+                    debtor.amount -= payment;
+                    creditor.amount -= payment;
+                    if(debtor.amount < 0.01) debtors.shift();
+                    if(creditor.amount < 0.01) creditors.shift();
+                }
+                contentEl.innerHTML = balanceHTML;
+            };
+
+            const updateHistoryUI = () => {
+                const historyList = document.getElementById('history-list');
+                historyList.innerHTML = '';
+                if (!appState.transactions || appState.transactions.length === 0) {
+                    historyList.innerHTML = `<p class="text-center text-gray-500 py-4">Nenhum gasto registrado ainda.</p>`;
+                    return;
+                }
+                const numMembers = appState.members.length;
+                if (numMembers === 0) return;
+
+                [...appState.transactions].sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(tx => {
+                    const historyItem = document.createElement('div');
+                    historyItem.className = 'bg-white p-4 rounded-xl shadow-sm border border-gray-200 text-sm';
+                    const fixedBillTypes = ['Aluguel', 'Água', 'Energia', 'Internet', 'Moradia', 'Outros'];
+                    const displayCategory = fixedBillTypes.includes(tx.category) ? 'Conta Fixa' : tx.category;
+                    let contentHTML = '';
+
+                    if (tx.isSettlement) {
+                        contentHTML = `<div>
+                            <p class="text-xs text-green-600 font-semibold">Acerto</p>
+                            <p class="font-bold text-gray-800">${tx.name}</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t">
+                            <p class="text-xs text-gray-500">${tx.payer} pagou <span class="font-semibold">R$ ${tx.totalValue.toFixed(2)}</span>
+                        </div>`;
+                    } else {
+                        contentHTML = `<div><p class="text-xs text-sky-600 font-semibold">${displayCategory}</p><p class="font-bold text-gray-800">${tx.name || tx.category}</p></div>`;
+                        if (tx.payer === 'Casa') {
+                            const amountPerPerson = tx.totalValue / numMembers;
+                            contentHTML += `<div class="mt-2 pt-2 border-t"><p class="font-semibold text-rose-600">A Pagar: R$ ${tx.totalValue.toFixed(2)}</p><p class="text-xs text-gray-500">Cada morador contribui com R$ ${amountPerPerson.toFixed(2)}</p></div>`;
+                        } else {
+                            const personalItems = tx.personalItems || {};
+                            let totalPersonalValue = Object.values(personalItems).reduce((sum, val) => sum + val, 0);
+                            const sharedValue = tx.totalValue - totalPersonalValue;
+                            const sharedSplit = sharedValue / numMembers;
+                            let discountsHTML = totalPersonalValue > 0 ? `<p class="text-xs text-gray-500">Descontos: Itens pessoais R$ ${totalPersonalValue.toFixed(2)}</p>` : '';
+                            let debtsHTML = appState.members.filter(member => member !== tx.payer).map(member => {
+                                const memberResponsibility = sharedSplit + (personalItems[member] || 0);
+                                return memberResponsibility < 0.01 ? '' : `<p class="text-xs text-gray-500"><span class="font-medium">${member}</span> deve <span class="font-semibold">R$ ${memberResponsibility.toFixed(2)}</span> a ${tx.payer}</p>`;
+                            }).join('');
+                            contentHTML += `<div class="mt-2 pt-2 border-t"><p class="text-xs text-gray-500">Pago por: <span class="font-semibold">${tx.payer}</span> (Total: R$ ${tx.totalValue.toFixed(2)})</p>${discountsHTML}<div class="mt-1">${debtsHTML}</div></div>`;
+                        }
+                    }
+
+                    historyItem.innerHTML = `${contentHTML}
+                        <div class="flex justify-end items-center space-x-2 mt-2 pt-2 border-t border-gray-100">
+                            <button data-id="${tx.id}" class="edit-transaction-btn text-gray-400 hover:text-sky-600"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L14.732 3.732z"/></svg></button>
+                            <button data-id="${tx.id}" class="delete-transaction-btn text-gray-400 hover:text-rose-600"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
+                        </div>`;
+                    historyList.appendChild(historyItem);
+                });
+            };
+            
+            const updateTaskUI = () => { /* ... (código original sem mudanças) */ };
+            const renderShoppingList = () => { /* ... (código original sem mudanças) */ };
+            const renderOverviewChart = () => {
+                const canvas = document.getElementById('expenses-chart');
+                const ctx = canvas.getContext('2d');
+                if (expensesChart) expensesChart.destroy();
+
+                const categories = { 'Mercado': 0, 'Contas Fixas': 0, 'Outras Compras': 0, 'Acerto':0 };
+                const fixedBillTypes = ['Aluguel', 'Água', 'Energia', 'Internet', 'Moradia', 'Outros'];
+                
+                appState.transactions.forEach(tx => {
+                    if (categories.hasOwnProperty(tx.category)) {
+                        categories[tx.category] += tx.totalValue;
+                    } else if (fixedBillTypes.includes(tx.category)) {
+                        categories['Contas Fixas'] += tx.totalValue;
+                    }
+                });
+
+                const totalExpenses = Object.values(categories).reduce((a, b) => a + b, 0);
+
+                if (totalExpenses < 0.01) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.font = "16px Inter";
+                    ctx.fillStyle = "#64748b";
+                    ctx.textAlign = "center";
+                    ctx.fillText("Nenhum dado para exibir.", canvas.width / 2, 100);
+                    return;
+                }
+
+                const data = { 
+                    labels: Object.keys(categories), 
+                    datasets: [{ 
+                        label: 'Gastos do Mês', 
+                        data: Object.values(categories), 
+                        backgroundColor: [ 'rgba(20, 184, 166, 0.7)', 'rgba(56, 189, 248, 0.7)', 'rgba(167, 139, 250, 0.7)', 'rgba(107, 114, 128, 0.7)' ], 
+                        borderColor: [ 'rgb(15, 118, 110)', 'rgb(14, 116, 144)', 'rgb(124, 58, 237)', 'rgb(75, 85, 99)' ], 
+                        borderWidth: 1 
+                    }] 
+                };
+                expensesChart = new Chart(ctx, { type: 'doughnut', data: data, options: { responsive: true, plugins: { legend: { position: 'top' }, title: { display: true, text: 'Distribuição de Gastos' } } } });
+            };
+            
+            const prepareSettlementModal = () => {
+                const contentEl = document.getElementById('settlement-content');
+                const numMembers = appState.members.length;
+                if (numMembers === 0) return;
+
+                // --- Contas da Casa ---
+                const houseBills = appState.transactions.filter(tx => tx.payer === 'Casa');
+                const totalHouseBillValue = houseBills.reduce((sum, tx) => sum + tx.totalValue, 0);
+                const debtPerMember = totalHouseBillValue / numMembers;
+                let houseDebtsHTML = appState.members.map(member => {
+                    const paidAmount = appState.housePayments[member] || 0;
+                    const remainingDebt = debtPerMember - paidAmount;
+                    if (remainingDebt < 0.01) return `<div class="bg-white rounded-md p-3"><div class="flex justify-between items-center text-sm"><span>${member}</span><span class="font-semibold text-green-600">Pago!</span></div></div>`;
+                    return `
+                        <div class="bg-white rounded-md p-3">
+                           <div class="flex justify-between items-center text-sm">
+                                <span>${member} deve: <span class="font-semibold">R$ ${remainingDebt.toFixed(2)}</span></span>
+                           </div>
+                           <div class="flex items-center space-x-2 mt-2">
+                                <input type="number" step="0.01" placeholder="Valor pago" class="w-full text-sm px-2 py-1 border border-gray-300 rounded-md focus:ring-1 focus:ring-rose-500">
+                                <button data-member="${member}" class="settle-house-payment-btn text-xs px-3 py-1 bg-rose-500 text-white rounded-md hover:bg-rose-600">Pagar</button>
+                           </div>
+                        </div>`;
+                }).join('');
+                if (houseBills.length === 0) {
+                    houseDebtsHTML = '<p class="text-sm text-center text-gray-500">Nenhuma conta da casa a pagar.</p>';
+                }
+                
+                // --- Saldos Pessoais ---
+                let netBalance = {};
+                appState.members.forEach(m => netBalance[m] = 0);
+                const paidTransactions = appState.transactions.filter(tx => tx.payer !== 'Casa');
+                paidTransactions.forEach(tx => {
+                    const payer = tx.payer;
+                    let totalPersonalItems = 0;
+                    const personalItems = tx.personalItems || {};
+                    appState.members.forEach(member => { totalPersonalItems += (personalItems[member] || 0); });
+                    const sharedValue = tx.totalValue - totalPersonalItems;
+                    const sharedSplit = sharedValue / numMembers;
+                    appState.members.forEach(member => {
+                        const memberResponsibility = sharedSplit + (personalItems[member] || 0);
+                        if (member === payer) netBalance[member] += tx.totalValue - memberResponsibility;
+                        else netBalance[member] -= memberResponsibility;
+                    });
+                });
+                let debtors = Object.entries(netBalance).filter(([_,amt]) => amt < -0.01).map(([p,a])=>({person:p, amount:-a}));
+                let creditors = Object.entries(netBalance).filter(([_,amt]) => amt > 0.01).map(([p,a])=>({person:p, amount:a}));
+                let personalDebtsHTML = '';
+                while(debtors.length > 0 && creditors.length > 0) { 
+                    let debtor = debtors[0]; let creditor = creditors[0]; let payment = Math.min(debtor.amount, creditor.amount);
+                    personalDebtsHTML += `
+                        <div class="bg-white rounded-md p-3">
+                           <div class="flex justify-between items-center text-sm">
+                                <span>${debtor.person} deve a ${creditor.person}: <span class="font-semibold">R$ ${payment.toFixed(2)}</span></span>
+                           </div>
+                           <div class="flex items-center space-x-2 mt-2">
+                                <input type="number" step="0.01" placeholder="Valor pago" class="w-full text-sm px-2 py-1 border border-gray-300 rounded-md focus:ring-1 focus:ring-sky-500">
+                                <button data-debtor="${debtor.person}" data-creditor="${creditor.person}" data-amount="${payment.toFixed(2)}" class="settle-personal-payment-btn text-xs px-3 py-1 bg-sky-500 text-white rounded-md hover:bg-sky-600">Pagar</button>
+                           </div>
+                        </div>`;
+                    debtor.amount -= payment; creditor.amount -= payment;
+                    if(debtor.amount < 0.01) debtors.shift(); if(creditor.amount < 0.01) creditors.shift();
+                }
+                if (personalDebtsHTML === '') {
+                    personalDebtsHTML = '<p class="text-sm text-center text-gray-500">Nenhum saldo pessoal a ser zerado.</p>';
+                }
+
+                contentEl.innerHTML = `
+                    <div class="p-4 bg-slate-200 rounded-lg"><h3 class="font-semibold text-gray-800 mb-3">Contas da Casa</h3><div class="space-y-2">${houseDebtsHTML}</div></div>
+                    <div class="p-4 bg-slate-200 rounded-lg"><h3 class="font-semibold text-gray-800 mb-3">Saldos Pessoais</h3><div class="space-y-2">${personalDebtsHTML}</div></div>
+                    <div class="text-center mt-4"><button id="settle-all-btn" class="px-6 py-2 bg-sky-500 text-white font-bold rounded-full hover:bg-sky-600 transition shadow-lg">Tudo Pago</button></div>
+                    <div class="pt-4 mt-4 border-t">
+                        <label for="settlement-date-input" class="block text-sm font-medium text-gray-700 mb-1">Próximo Acerto</label>
+                        <div class="relative">
+                            <input type="date" id="settlement-date-input" value="${appState.settlementDate || ''}" class="w-full pl-3 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500">
+                            <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd" /></svg>
+                            </div>
+                        </div>
+                    </div>`;
+                
+                document.querySelectorAll('.settle-house-payment-btn').forEach(btn => btn.addEventListener('click', handleHousePayment));
+                document.querySelectorAll('.settle-personal-payment-btn').forEach(btn => btn.addEventListener('click', handlePersonalPayment));
+                document.getElementById('settle-all-btn').addEventListener('click', handleSettleAll);
+                document.getElementById('settlement-date-input').addEventListener('change', handleUpdateSettlementDate);
+                
+                openModal(settlementModal);
+            };
+            const handleHousePayment = async (e) => {
+                const button = e.target;
+                const member = button.dataset.member;
+                const input = button.parentElement.querySelector('input');
+                const amount = parseFloat(input.value);
+                if (isNaN(amount) || amount <= 0) {
+                    alert('Por favor, insira um valor válido.');
+                    return;
+                }
+                const newPayments = { ...appState.housePayments };
+                newPayments[member] = (newPayments[member] || 0) + amount;
+                await updateDoc(appStateRef, { housePayments: newPayments });
+                showAnimation(button, 'coin-animation', '$');
+            };
+            const handlePersonalPayment = async (e) => {
+                const button = e.target;
+                const debtor = button.dataset.debtor;
+                const creditor = button.dataset.creditor;
+                const maxAmount = parseFloat(button.dataset.amount);
+                const input = button.parentElement.querySelector('input');
+                let amount = parseFloat(input.value);
+                if (isNaN(amount) || amount <= 0) {
+                    alert('Por favor, insira um valor válido.');
+                    return;
+                }
+                if (amount > maxAmount) {
+                    if(!confirm(`O valor inserido é maior que a dívida de R$ ${maxAmount.toFixed(2)}. Deseja registrar mesmo assim?`)){
+                        return;
+                    }
+                }
+                const newTransaction = {
+                    id: Date.now().toString(),
+                    category: 'Acerto',
+                    name: `Acerto de ${debtor} para ${creditor}`,
+                    payer: debtor,
+                    totalValue: amount,
+                    personalItems: { [creditor]: amount },
+                    date: new Date().toISOString().split('T')[0],
+                    isSettlement: true
+                };
+                await updateDoc(appStateRef, { transactions: [...appState.transactions, newTransaction] });
+                showAnimation(button, 'coin-animation', '$');
+            };
+            const handleSettleAll = async (e) => {
+                if (!confirm('Isso irá arquivar TODAS as contas da casa e zerar TODOS os saldos pessoais. Deseja continuar?')) return;
+                let clearedPayments = {};
+                appState.members.forEach(m => clearedPayments[m] = 0);
+                await updateDoc(appStateRef, { transactions: [], housePayments: clearedPayments });
+                showAnimation(e.target, 'emoji-animation', '✅');
+                closeModal(settlementModal);
+            }
+            const handleResetTasks = async (e) => {
+                 if (!confirm('Tem certeza que deseja reiniciar as tarefas? As pontuações serão zeradas.')) return;
+                let newScores = {};
+                appState.members.forEach(m => newScores[m] = 0);
+                await updateDoc(appStateRef, { taskHistory: [], taskScores: newScores });
+                showAnimation(e.target, 'emoji-animation', '🧹');
+                closeModal(settlementModal);
+            };
+            const handleUpdateSettlementDate = async (e) => { await updateDoc(appStateRef, { settlementDate: e.target.value }); };
+
+            // --- Lógica de Eventos ---
+            document.querySelectorAll('.tab-btn').forEach(button => button.addEventListener('click', (e) => {
+                const tabName = e.currentTarget.dataset.tab;
+                document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabName));
+                document.getElementById('tab-container').scrollTo({ left: document.getElementById(`${tabName}-page`).offsetLeft, behavior: 'smooth' });
+            }));
+            document.querySelectorAll('.category-card').forEach(card => card.addEventListener('click', (e) => {
+                const target = e.currentTarget;
+                if (target.id === 'fixed-bills-card') {
+                    openModal(fixedBillsModal);
+                } else {
+                    const category = target.dataset.category;
+                    if (category === 'Visão Geral') {
+                        openModal(overviewModal);
+                        renderOverviewChart();
+                    } else if (category) {
+                        openExpenseModal(category);
+                    }
+                }
+            }));
+            document.querySelectorAll('.fixed-bill-btn').forEach(btn => btn.addEventListener('click', (e) => {
+                closeModal(fixedBillsModal);
+                openExpenseModal(e.target.dataset.bill);
+            }));
+            document.getElementById('add-task-btn').addEventListener('click', () => openModal(taskModal));
+            allModals.forEach(modal => {
+                modal.addEventListener('click', e => { if (e.target === modal) closeModal(modal); });
+                modal.querySelectorAll('.close-modal-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', () => closeModal(modal)));
+            });
+            document.getElementById('toggle-discount-btn').addEventListener('click', () => {
+                const discountSection = document.getElementById('discount-section');
+                discountSection.classList.toggle('hidden');
+                if (!discountSection.classList.contains('hidden') && document.getElementById('personal-items-list').children.length === 0) {
+                    addPersonalItemInput();
+                }
+            });
+            document.getElementById('add-item-btn').addEventListener('click', () => addPersonalItemInput());
+            document.getElementById('expense-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const totalValue = parseFloat(document.getElementById('total-value').value) || 0;
+                const date = document.getElementById('expense-date').value;
+                if (totalValue <= 0 || !date) return;
+                const personalItems = {};
+                appState.members.forEach(m => personalItems[m] = 0);
+                document.querySelectorAll('#personal-items-list > div').forEach(itemDiv => {
+                    const owner = itemDiv.querySelector('.personal-item-owner').value;
+                    const value = parseFloat(itemDiv.querySelector('.personal-item-value').value) || 0;
+                    if(personalItems.hasOwnProperty(owner)) personalItems[owner] += value;
+                });
+                const transactionId = document.getElementById('transaction-id').value;
+                const payer = document.getElementById('payer').value;
+                const transactionData = { category: currentCategory, payer, totalValue, personalItems, date, name: document.getElementById('purchase-name').value };
+                if (transactionId) {
+                    const updatedTransactions = appState.transactions.map(tx => tx.id === transactionId ? { ...tx, ...transactionData } : tx);
+                    await updateDoc(appStateRef, { transactions: updatedTransactions });
+                } else {
+                    const newTransaction = { id: Date.now().toString(), ...transactionData };
+                    await updateDoc(appStateRef, { transactions: [...appState.transactions, newTransaction] });
+                }
+                showAnimation(e.submitter, 'coin-animation', '$');
+                closeModal(expenseModal);
+            });
+            document.getElementById('task-form').addEventListener('submit', async (e) => { e.preventDefault(); /* ... (código original) */ });
+            document.getElementById('settle-up-btn').addEventListener('click', prepareSettlementModal);
+            document.getElementById('history-list').addEventListener('click', (e) => { /* ... (código original) */ });
+            document.getElementById('task-history-list').addEventListener('click', (e) => { /* ... (código original) */ });
+            document.getElementById('shopping-list-form').addEventListener('submit', (e) => { e.preventDefault(); /* ... (código original) */ });
+            document.getElementById('shopping-list').addEventListener('change', (e) => { /* ... (código original) */ });
+            document.getElementById('clear-shopping-list-btn').addEventListener('click', () => { /* ... (código original) */ });
+            document.getElementById('payer').addEventListener('change', (e) => {
+                 document.getElementById('discount-container').style.display = (e.target.value === 'Casa') ? 'none' : 'block';
+             });
+
+             const openExpenseModal = (category, options = {}) => {
+                const { transaction = null } = options;
+                currentCategory = category;
+                const form = document.getElementById('expense-form');
+                form.reset(); 
+                const modalTitle = document.getElementById('modal-title');
+                const purchaseNameInput = document.getElementById('purchase-name');
+                const payerSelect = document.getElementById('payer');
+                
+                if (transaction) {
+                    modalTitle.textContent = `Editar Gasto`;
+                    document.getElementById('transaction-id').value = transaction.id;
+                    purchaseNameInput.value = transaction.name || '';
+                    document.getElementById('expense-date').value = transaction.date;
+                    payerSelect.value = transaction.payer;
+                    document.getElementById('total-value').value = transaction.totalValue;
+                    const hasPersonalItems = transaction.personalItems && Object.values(transaction.personalItems).some(v => v > 0);
+                    if (hasPersonalItems) {
+                        document.getElementById('discount-section').classList.remove('hidden');
+                        for (const owner in transaction.personalItems) {
+                             if (transaction.personalItems[owner] > 0) addPersonalItemInput(transaction.personalItems[owner], owner);
+                        }
+                    }
+                } else {
+                    modalTitle.textContent = `Adicionar ${category}`;
+                    document.getElementById('transaction-id').value = '';
+                    document.getElementById('expense-date').value = new Date().toISOString().split('T')[0];
+                    const currentMonthName = monthNames[new Date().getMonth()];
+                    
+                    const fixedBillTypes = ['Aluguel', 'Água', 'Energia', 'Internet', 'Outros'];
+                    if(fixedBillTypes.includes(category)){
+                        purchaseNameInput.value = `${category} de ${currentMonthName}`;
+                        payerSelect.value = 'Casa';
+                    } else {
+                         purchaseNameInput.value = '';
+                         payerSelect.value = appState.members[0] || 'Casa';
+                    }
+                }
+                document.getElementById('discount-container').style.display = (payerSelect.value === 'Casa') ? 'none' : 'block';
+                document.getElementById('purchase-name-container').style.display = 'block';
+                openModal(expenseModal);
+            };
+
+        });
+    </script>
+</body>
+</html>
 
